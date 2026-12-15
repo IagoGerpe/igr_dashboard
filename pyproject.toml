@@ -1,7 +1,7 @@
 [project]
 name = "igr-dashboard"
 version = "0.1.0"
-description = "Add your description here"
+description = "Dashboard de ventas de una tienda con Streamlit y consultas SQL sobre su base de datos SQLite"
 readme = "README.md"
 authors = [
     { name = "IagoGerpe", email = "iagogerpe04@gmail.com" }
