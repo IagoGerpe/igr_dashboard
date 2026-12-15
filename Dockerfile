@@ -1,5 +1,5 @@
 # Construir:  podman build -t igr-dashboard .
-# Ejecutar:   podman run --rm -p 8501:8501 igr-dashboard
+# Ejecutar:   podman run --rm -p 8501:8501 igr-dashboard   (y abrir http://localhost:8501)
 # (también funciona igual cambiando `podman` por `docker`)
 
 # Imagen oficial de uv con Python 3.14 ya instalado
@@ -37,5 +37,6 @@ USER app
 
 EXPOSE 8501
 
-# Por defecto abre la versión web; cualquier otro comando se puede pasar a `docker run`
-CMD ["uv", "run", "consulta", "--web"]
+# Por defecto abre el dashboard de ventas. Para otro programa, se escribe su comando
+# después del nombre de la imagen (por ejemplo `uv run consulta --web`).
+CMD ["uv", "run", "dashboard"]
