@@ -214,7 +214,7 @@ def seccion_ultimo_mes() -> None:
     )
     if len(df) == 1:
         st.info("Este mes solo tiene una venta, por eso se ve una única barra: es lo "
-                "que dicen los datos.")
+                "que dicen los datos. Las notas del final explican de dónde sale.")
 
     fig = px.bar(
         df,
@@ -287,6 +287,25 @@ def seccion_categorias() -> None:
     })
 
 
+# --- Notas sobre los datos ----------------------------------------------------
+
+def notas_sobre_los_datos() -> None:
+    with st.expander("ℹ️ Notas sobre los datos de test.db"):
+        st.markdown(
+            "- **Fechas nulas.** Más de la mitad de los pedidos tienen "
+            "`transaction_date` a NULL. Cuentan en la tarta, pero no en la gráfica "
+            "por día, porque no se sabe qué día se hicieron.\n"
+            "- **El último mes.** Todas las fechas son de 2024 menos una, "
+            "`2026-01-29 16:21:06`, que además es la única con hora. Por eso el "
+            "último mes con datos es enero de 2026 y tiene una sola venta. Ese pedido "
+            "(`6c8c4850…`) aparece dos veces en la tabla: una sin fecha y otra con "
+            "esa fecha, así que conviene revisarlo.\n"
+            "- **Productos fuera del catálogo.** Algunas ventas son de productos que "
+            "no están en `products_uuid`. Se conservan con un `LEFT JOIN` y salen "
+            "como «Producto no registrado» o «Sin categoría»."
+        )
+
+
 # --- Página completa ----------------------------------------------------------
 
 def app() -> None:
@@ -306,6 +325,7 @@ def app() -> None:
     seccion_fechas()
     seccion_ultimo_mes()
     seccion_categorias()
+    notas_sobre_los_datos()
 
     st.divider()
     st.caption(f"Autor: **{AUTOR}** · Big Data Aplicado · Datos: `test.db` (SQLite)")
