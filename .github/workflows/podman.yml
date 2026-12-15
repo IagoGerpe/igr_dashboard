@@ -1,0 +1,67 @@
+# Comprobación automática: en cada pull request y en cada push a main, GitHub
+# construye la imagen con Podman, arranca el contenedor y comprueba que el
+# dashboard responde y se dibuja sin errores, igual que lo ejecutaría el profesor.
+name: Podman
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch: # permite lanzarla a mano desde la pestaña Actions
+
+permissions:
+  contents: read
+
+jobs:
+  imagen:
+    name: Construir y probar la imagen
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v7
+
+      - name: Versión de Podman
+        run: podman --version
+
+      - name: Construir la imagen
+        run: podman build -t igr-dashboard .
+
+      - name: Arrancar el contenedor
+        run: podman run -d --name dashboard -p 8501:8501 igr-dashboard
+
+      - name: Esperar a que Streamlit responda
+        run: |
+          for intento in $(seq 1 30); do
+            if curl -fsS http://localhost:8501/_stcore/health; then
+              echo
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Streamlit no ha respondido en 60 segundos" >&2
+          exit 1
+
+      - name: Dibujar el dashboard dentro del contenedor
+        # AppTest ejecuta la página sin navegador y permite revisar lo que dibuja.
+        run: |
+          podman exec -i dashboard python - <<'EOF'
+          from streamlit.testing.v1 import AppTest
+
+          at = AppTest.from_file("/app/src/igr_dashboard/dashboard.py", default_timeout=60).run()
+          assert not at.exception, [e.message for e in at.exception]
+          print("Título:", at.title[0].value)
+          print("Secciones:", [h.value for h in at.header])
+          print("Gráficas:", len(at.get("plotly_chart")))
+          assert "Iago Gerpe Rodríguez" in at.title[0].value
+          assert len(at.header) == 3
+          assert len(at.get("plotly_chart")) == 3
+          EOF
+
+      - name: Registro del contenedor
+        if: always()
+        run: podman logs dashboard || true
+
+      - name: Borrar el contenedor
+        if: always()
+        run: podman rm -f dashboard || true
