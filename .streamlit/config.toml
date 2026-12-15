@@ -1,0 +1,19 @@
+# Configuración de Streamlit para este proyecto. Streamlit la lee cuando se
+# lanza desde la raíz del repositorio (uv run dashboard o uv run streamlit run ...).
+
+[server]
+# No preguntar el email en la terminal la primera vez que se usa Streamlit.
+showEmailPrompt = false
+
+[browser]
+# No enviar estadísticas de uso a Streamlit.
+gatherUsageStats = false
+
+[client]
+# Barra superior de lector: sin el botón «Deploy» ni las opciones de desarrollo.
+toolbarMode = "viewer"
+
+[theme]
+# Tema claro fijo: los colores de las gráficas están elegidos para fondo blanco.
+base = "light"
+primaryColor = "#257de0"

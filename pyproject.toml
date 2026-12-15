@@ -1,19 +1,22 @@
 [project]
 name = "igr-dashboard"
 version = "0.1.0"
-description = "Add your description here"
+description = "Dashboard de ventas de una tienda con Streamlit y consultas SQL sobre su base de datos SQLite"
 readme = "README.md"
 authors = [
     { name = "IagoGerpe", email = "iagogerpe04@gmail.com" }
 ]
 requires-python = ">=3.14"
 dependencies = [
+    "pandas>=3.1.1",
+    "plotly>=7.2.0",
     "streamlit>=1.67.0",
 ]
 
 [project.scripts]
 igr-dashboard = "igr_dashboard:main"
 consulta = "igr_dashboard.consulta:main"
+dashboard = "igr_dashboard:main"
 
 [build-system]
 requires = ["uv_build>=0.13.9,<0.14.0"]
