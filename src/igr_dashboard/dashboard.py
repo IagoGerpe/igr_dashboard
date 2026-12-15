@@ -8,7 +8,8 @@ que la genera y, plegados, los datos que devuelve:
 2. Unidades vendidas de cada producto en cada día del último mes con datos (barras).
 3. Reparto de las unidades vendidas por categoría en todo el histórico (tarta).
 
-Se abre con ``uv run streamlit run src/igr_dashboard/dashboard.py``.
+Se abre con ``uv run dashboard`` o con
+``uv run streamlit run src/igr_dashboard/dashboard.py``.
 """
 
 import sqlite3

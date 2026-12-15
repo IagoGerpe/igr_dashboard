@@ -16,6 +16,7 @@ dependencies = [
 [project.scripts]
 igr-dashboard = "igr_dashboard:main"
 consulta = "igr_dashboard.consulta:main"
+dashboard = "igr_dashboard:main"
 
 [build-system]
 requires = ["uv_build>=0.13.9,<0.14.0"]
