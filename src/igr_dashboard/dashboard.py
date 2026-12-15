@@ -5,6 +5,7 @@ de datos SQLite ``test.db``. Debajo de cada gráfica se muestra la consulta SQL
 que la genera y, plegados, los datos que devuelve:
 
 1. Pedidos con la fecha a NULL frente a pedidos con fecha correcta (barras).
+2. Unidades vendidas de cada producto en cada día del último mes con datos (barras).
 
 Se abre con ``uv run streamlit run src/igr_dashboard/dashboard.py``.
 """
@@ -24,10 +25,16 @@ AUTOR = "Iago Gerpe Rodríguez"
 # (igual que en consulta.py): así funciona desde cualquier carpeta y en el contenedor.
 RUTA_BD = Path(__file__).resolve().parents[2] / "test.db"
 
+MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
+         "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
+
 # Colores comprobados con un validador de daltonismo: cada color se distingue de
 # su vecino también para quien confunde el rojo y el verde.
 AZUL = "#257de0"  # dato correcto
 ROJO = "#dc3c3d"  # dato con problema (fecha nula)
+GRIS = "#b0b0b0"  # dato desconocido (producto fuera del catálogo)
+PALETA = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17",
+          "#6a4ce2", "#ec4647", "#1757ac", "#8a9a1b", "#a23b8f", "#9c5b2e"]
 TEXTO = "#191919"
 TEXTO_SECUNDARIO = "#666666"
 REJILLA = "#e7e7e7"
@@ -49,6 +56,24 @@ SELECT
 FROM sales_uuid
 GROUP BY estado_fecha
 ORDER BY num_pedidos DESC;
+"""
+
+SQL_ULTIMO_MES = """
+-- El último mes disponible es el de la fecha más reciente de los datos, no el mes
+-- actual. LEFT JOIN para no perder ventas de productos que no están en el catálogo.
+WITH ultimo_mes AS (
+    SELECT strftime('%Y-%m', MAX(transaction_date)) AS mes
+    FROM sales_uuid
+)
+SELECT
+    date(s.transaction_date)                           AS dia,
+    COALESCE(p.product_name, 'Producto no registrado') AS producto,
+    SUM(s.quantity)                                    AS unidades
+FROM sales_uuid AS s
+LEFT JOIN products_uuid AS p ON p.product_id = s.product_id
+WHERE strftime('%Y-%m', s.transaction_date) = (SELECT mes FROM ultimo_mes)
+GROUP BY dia, producto
+ORDER BY dia, unidades DESC;
 """
 
 
@@ -93,6 +118,11 @@ def mostrar_sql(sql: str, datos: pd.DataFrame) -> None:
         st.dataframe(datos, hide_index=True)
 
 
+def cantidad(n: int, singular: str, plural: str) -> str:
+    """Escribe un número con su palabra en singular o plural: '1 día', '3 días'."""
+    return f"{n} {singular if n == 1 else plural}"
+
+
 # --- 1. Pedidos con fecha nula o correcta -------------------------------------
 
 def seccion_fechas() -> None:
@@ -133,6 +163,68 @@ def seccion_fechas() -> None:
     mostrar_sql(SQL_FECHAS, df)
 
 
+# --- 2. Unidades por producto y día del último mes con datos ------------------
+
+def seccion_ultimo_mes() -> None:
+    st.header("2. Unidades vendidas de cada producto por día (último mes con datos)",
+              divider="gray")
+    datos = consultar(SQL_ULTIMO_MES)
+    if datos.empty:
+        st.warning("No hay pedidos con fecha, así que no se puede calcular el último mes.")
+        mostrar_sql(SQL_ULTIMO_MES, datos)
+        return
+
+    df = datos.copy()
+    df["dia"] = pd.to_datetime(df["dia"])
+    df["dia_del_mes"] = df["dia"].dt.day
+    periodo = df["dia"].min().to_period("M")
+    mes = f"{MESES[periodo.month - 1]} de {periodo.year}"
+
+    # Leyenda ordenada del producto más vendido al menos vendido; cada producto
+    # conserva siempre su color.
+    productos = (df.groupby("producto")["unidades"].sum()
+                 .sort_values(ascending=False).index.tolist())
+    colores = {p: PALETA[i % len(PALETA)] for i, p in enumerate(productos)}
+    colores["Producto no registrado"] = GRIS
+
+    st.markdown(
+        f"El último mes que aparece en los datos es **{mes}**: "
+        f"{cantidad(int(df['unidades'].sum()), 'unidad', 'unidades')} de "
+        f"{cantidad(len(productos), 'producto', 'productos')}, vendidas en "
+        f"{cantidad(df['dia'].nunique(), 'día', 'días')}. Cada color es un producto y "
+        "el eje X muestra todos los días del mes, también los que no tuvieron ventas."
+    )
+    if len(df) == 1:
+        st.info("Este mes solo tiene una venta, por eso se ve una única barra: es lo "
+                "que dicen los datos.")
+
+    fig = px.bar(
+        df,
+        x="dia_del_mes",
+        y="unidades",
+        color="producto",
+        barmode="group",
+        color_discrete_map=colores,
+        category_orders={"producto": productos},
+        text="unidades" if len(df) <= 15 else None,  # números solo si caben
+        title=f"Cantidad total vendida de cada producto por día · {mes}",
+        labels={"dia_del_mes": f"Día de {mes}", "unidades": "Unidades vendidas",
+                "producto": "Producto"},
+    )
+    fig.update_traces(
+        textposition="outside",
+        cliponaxis=False,
+        marker_cornerradius=4,
+        hovertemplate="<b>%{fullData.name}</b><br>Día %{x}: %{y} unidades<extra></extra>",
+    )
+    fig.update_xaxes(range=[0.5, periodo.days_in_month + 0.5], dtick=1, showgrid=False)
+    fig.update_yaxes(rangemode="tozero",
+                     dtick=1 if df["unidades"].max() <= 10 else None)
+    fig.update_layout(showlegend=True, bargap=0.3)
+    st.plotly_chart(dar_estilo(fig, alto=440), config=CONFIG_GRAFICAS)
+    mostrar_sql(SQL_ULTIMO_MES, datos)
+
+
 # --- Página completa ----------------------------------------------------------
 
 def app() -> None:
@@ -150,6 +242,7 @@ def app() -> None:
         st.stop()
 
     seccion_fechas()
+    seccion_ultimo_mes()
 
     st.divider()
     st.caption(f"Autor: **{AUTOR}** · Big Data Aplicado · Datos: `test.db` (SQLite)")
