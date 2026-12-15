@@ -6,6 +6,7 @@ que la genera y, plegados, los datos que devuelve:
 
 1. Pedidos con la fecha a NULL frente a pedidos con fecha correcta (barras).
 2. Unidades vendidas de cada producto en cada día del último mes con datos (barras).
+3. Reparto de las unidades vendidas por categoría en todo el histórico (tarta).
 
 Se abre con ``uv run streamlit run src/igr_dashboard/dashboard.py``.
 """
@@ -76,6 +77,20 @@ GROUP BY dia, producto
 ORDER BY dia, unidades DESC;
 """
 
+SQL_CATEGORIAS = """
+-- Sin filtro de fecha: entran también los pedidos con la fecha a NULL.
+-- LEFT JOIN para no perder ventas de productos que no están en el catálogo.
+SELECT
+    COALESCE(p.category, 'Sin categoría') AS categoria,
+    SUM(s.quantity)                       AS unidades,
+    ROUND(100.0 * SUM(s.quantity) / (SELECT SUM(quantity) FROM sales_uuid), 1)
+                                          AS porcentaje
+FROM sales_uuid AS s
+LEFT JOIN products_uuid AS p ON p.product_id = s.product_id
+GROUP BY categoria
+ORDER BY unidades DESC;
+"""
+
 
 # --- Utilidades ---------------------------------------------------------------
 
@@ -110,12 +125,15 @@ def dar_estilo(fig: go.Figure, alto: int) -> go.Figure:
     return fig
 
 
-def mostrar_sql(sql: str, datos: pd.DataFrame) -> None:
-    """Muestra la consulta SQL usada y, plegados, los datos que devuelve."""
+def mostrar_sql(sql: str, datos: pd.DataFrame, columnas: dict | None = None) -> None:
+    """Muestra la consulta SQL usada y, plegados, los datos que devuelve.
+
+    ``columnas`` permite dar formato a alguna columna de la tabla.
+    """
     st.markdown("**Consulta SQL utilizada**")
     st.code(sql.strip(), language="sql")
     with st.expander("Ver los datos que devuelve la consulta"):
-        st.dataframe(datos, hide_index=True)
+        st.dataframe(datos, hide_index=True, column_config=columnas)
 
 
 def cantidad(n: int, singular: str, plural: str) -> str:
@@ -225,6 +243,50 @@ def seccion_ultimo_mes() -> None:
     mostrar_sql(SQL_ULTIMO_MES, datos)
 
 
+# --- 3. Categorías en todo el histórico ---------------------------------------
+
+def seccion_categorias() -> None:
+    st.header("3. Categorías vendidas desde el inicio del histórico", divider="gray")
+    st.markdown(
+        "Qué parte de **todas las unidades vendidas** corresponde a cada categoría, "
+        "incluidos los pedidos con la fecha a NULL. «Sin categoría» agrupa las ventas "
+        "de productos que no están en el catálogo."
+    )
+    df = consultar(SQL_CATEGORIAS)
+    categorias = [c for c in df["categoria"] if c != "Sin categoría"]
+    colores = {c: PALETA[i % len(PALETA)] for i, c in enumerate(categorias)}
+    colores["Sin categoría"] = GRIS
+
+    fig = px.pie(
+        df,
+        names="categoria",
+        values="unidades",
+        color="categoria",
+        color_discrete_map=colores,
+        title="Reparto de las unidades vendidas por categoría (incluye pedidos con fecha nula)",
+        labels={"categoria": "Categoría", "unidades": "Unidades vendidas"},
+    )
+    fig.update_traces(
+        sort=False,  # se respeta el orden de la consulta: de mayor a menor
+        direction="clockwise",  # empieza a las 12 y avanza como las agujas del reloj
+        texttemplate="%{label}<br>%{percent:.1%}",
+        textposition="auto",  # dentro si cabe; si no, fuera de la porción
+        insidetextorientation="horizontal",
+        marker=dict(line=dict(color="#ffffff", width=2)),
+        hovertemplate="<b>%{label}</b><br>%{value} unidades · %{percent:.1%}<extra></extra>",
+    )
+    dar_estilo(fig, alto=620)
+    # Margen superior amplio y título fijado arriba: las etiquetas de las porciones
+    # pequeñas van fuera de la tarta y así no se montan sobre el título.
+    fig.update_layout(legend_title_text="Categoría", margin=dict(t=130),
+                      title=dict(y=0.97, yanchor="top"))
+    st.plotly_chart(fig, config=CONFIG_GRAFICAS)
+    mostrar_sql(SQL_CATEGORIAS, df, columnas={
+        "porcentaje": st.column_config.ProgressColumn(
+            "porcentaje", format="%.1f %%", min_value=0, max_value=100),
+    })
+
+
 # --- Página completa ----------------------------------------------------------
 
 def app() -> None:
@@ -243,6 +305,7 @@ def app() -> None:
 
     seccion_fechas()
     seccion_ultimo_mes()
+    seccion_categorias()
 
     st.divider()
     st.caption(f"Autor: **{AUTOR}** · Big Data Aplicado · Datos: `test.db` (SQLite)")
