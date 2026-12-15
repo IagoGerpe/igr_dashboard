@@ -1,7 +1,15 @@
+# Lo que no se copia a la imagen con `COPY . /app`: el contenedor crea su propio
+# .venv con uv sync, y ni Git, ni la comprobación automática de GitHub ni las
+# imágenes del README hacen falta para ejecutar el dashboard.
 .venv/
 .git/
-__pycache__/
-*.pyc
-*:Zone.Identifier
+.github/
+docs/
+
+# Ficheros generados por Python y por Windows, en cualquier carpeta
+**/__pycache__/
+**/*.pyc
+**/*:Zone.Identifier
+
 Dockerfile
 .dockerignore
